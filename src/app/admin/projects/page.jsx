@@ -154,6 +154,7 @@ export default function AdminProjectsPage() {
   };
 
   const handleGalleryFilesSelected = async (fileList) => {
+    // Copy FileList before the input is cleared — otherwise the list can become empty mid-handler.
     const files = Array.from(fileList || []);
     if (!files.length) return;
 
@@ -171,9 +172,16 @@ export default function AdminProjectsPage() {
           break;
         }
 
+        // 1) Upload file → S3 URL (same endpoint as cover)
         const uploaded = await uploadProjectImage(file);
+        if (!uploaded?.url) {
+          setFormError("Gallery upload failed: no image URL returned.");
+          break;
+        }
+
         const display_order = nextOrder++;
 
+        // 2) If editing an existing project, attach URL to project immediately
         if (editingId) {
           const added = await addProjectGalleryImage(editingId, {
             image_url: uploaded.url,
@@ -181,10 +189,11 @@ export default function AdminProjectsPage() {
           });
           appended.push({
             id: added.id,
-            image_url: added.image_url,
+            image_url: added.image_url || uploaded.url,
             display_order: added.display_order ?? display_order,
           });
         } else {
+          // Create: keep in form until "Create project" sends nested gallery
           appended.push({ image_url: uploaded.url, display_order });
         }
       }
@@ -527,9 +536,9 @@ export default function AdminProjectsPage() {
                   multiple
                   disabled={galleryUploading}
                   onChange={async (e) => {
-                    const files = e.target.files;
+                    const files = Array.from(e.target.files || []);
                     e.target.value = "";
-                    if (files?.length) await handleGalleryFilesSelected(files);
+                    if (files.length) await handleGalleryFilesSelected(files);
                   }}
                 />
               </label>
@@ -537,7 +546,7 @@ export default function AdminProjectsPage() {
             {form.gallery.length ? (
               <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
                 {form.gallery.map((img, index) => (
-                  <div key={img.id || img.image_url || index} className="relative">
+                  <div key={img.id || `${img.image_url}-${index}`} className="relative">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={img.image_url}
@@ -556,7 +565,8 @@ export default function AdminProjectsPage() {
               </div>
             ) : (
               <p className="text-xs text-white/40">
-                Optional. Select multiple images at once for the project gallery.
+                Optional. Pick images (JPG/PNG/WEBP, max 5MB). Upload stores the file; on edit they
+                attach right away. On create, click Create project to save them.
               </p>
             )}
           </div>

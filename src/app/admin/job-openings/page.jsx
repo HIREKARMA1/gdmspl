@@ -25,6 +25,7 @@ import {
   fetchAdminJobOpenings,
   fetchCareerCategories,
   formStateToPayload,
+  isAllowedCareerCategory,
   jobToFormState,
   updateJobOpening,
 } from "@/services/jobOpenings";
@@ -63,7 +64,7 @@ export default function AdminJobOpeningsPage() {
     async function init() {
       try {
         const cats = await fetchCareerCategories();
-        if (!cancelled) setCategories(cats.filter((c) => c.is_active !== false));
+        if (!cancelled) setCategories(cats);
       } catch {
         // categories may fail separately; jobs still load
       }
@@ -86,6 +87,20 @@ export default function AdminJobOpeningsPage() {
   const openEdit = (job) => {
     setEditingId(job.id);
     setForm(jobToFormState(job));
+    // Keep legacy/extra category visible until admin reassigns to an allowed one
+    if (job.category?.id && !isAllowedCareerCategory(job.category)) {
+      setCategories((prev) => {
+        if (prev.some((c) => c.id === job.category.id)) return prev;
+        return [
+          {
+            id: job.category.id,
+            slug: job.category.slug,
+            name: `${job.category.name} (legacy — please reassign)`,
+          },
+          ...prev,
+        ];
+      });
+    }
     setFormError("");
     setModalOpen(true);
   };
@@ -319,7 +334,9 @@ export default function AdminJobOpeningsPage() {
 
           {!categories.length ? (
             <p className="text-sm text-amber-200/90">
-              No career categories found. Create categories via API first (`POST /admin/career-categories`).
+              No allowed career categories found. Expected: Architects, PMC Roles, Administration,
+              Interior Designers. Soft-delete extras like `arch` / `bim` in the backend and keep
+              only those four.
             </p>
           ) : null}
 

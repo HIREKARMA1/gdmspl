@@ -90,7 +90,7 @@ export default function ProjectDetail({ projectId }) {
     );
   }
 
-  const gallery = project.gallery?.length ? project.gallery : project.image ? [project.image] : [];
+  const gallery = project.gallery?.length ? project.gallery : [];
   const badgeTags = getBadgeTags(project);
 
   const showNextImage = (e) => {
@@ -160,30 +160,32 @@ export default function ProjectDetail({ projectId }) {
             </div>
           </div>
 
-          <div className="detail-gallery-column">
-            <h2 className="section-label">PROJECT GALLERY</h2>
-            <div className="detail-gallery-grid">
-              {gallery.map((img, idx) => (
-                <div
-                  key={idx}
-                  className="gallery-item"
-                  onClick={() => setLightboxIndex(idx)}
-                  style={{ cursor: "pointer" }}
-                >
-                  <AppImage
-                    src={img}
-                    alt={`${project.title} gallery ${idx + 1}`}
-                    fill
-                    sizes="(max-width: 768px) 100vw, 40vw"
-                    className="gallery-image"
-                  />
-                  <div className="gallery-item-hover">
-                    <Maximize size={20} color="white" />
+          {gallery.length > 0 ? (
+            <div className="detail-gallery-column">
+              <h2 className="section-label">PROJECT GALLERY</h2>
+              <div className="detail-gallery-grid">
+                {gallery.map((img, idx) => (
+                  <div
+                    key={idx}
+                    className="gallery-item"
+                    onClick={() => setLightboxIndex(idx)}
+                    style={{ cursor: "pointer" }}
+                  >
+                    <AppImage
+                      src={img}
+                      alt={`${project.title} gallery ${idx + 1}`}
+                      fill
+                      sizes="(max-width: 768px) 100vw, 40vw"
+                      className="gallery-image"
+                    />
+                    <div className="gallery-item-hover">
+                      <Maximize size={20} color="white" />
+                    </div>
                   </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
-          </div>
+          ) : null}
         </div>
       </div>
 

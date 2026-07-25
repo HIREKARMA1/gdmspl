@@ -1,51 +1,28 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Minus, Upload, Briefcase, MapPin, Clock, ArrowRight } from "lucide-react";
 import heroImg from "@/assets/updateImages/Team Discussion.png";
 import AppImage from "@/components/ui/AppImage";
 import { getApiErrorMessage } from "@/lib/apiErrors";
-import { fetchPublicJobOpenings, submitJobApplication } from "@/services/jobOpenings";
-
-const CAREER_CATEGORIES = [
-  {
-    id: "arch",
-    name: "Architects",
-    icon: "🏛️",
-    count: 3,
-    description: "Shaping the skyline with visionary concepts.",
-  },
-  {
-    id: "eng",
-    name: "PMC Roles (Project Management)",
-    icon: "🏗️",
-    count: 2,
-    description: "Ensuring seamless project execution, coordination, and delivery.",
-  },
-  {
-    id: "site",
-    name: "Administration",
-    icon: "💼",
-    count: 4,
-    description: "Managing studio operations, finance, and human resources.",
-  },
-  {
-    id: "design",
-    name: "Interior Designers",
-    icon: "🛋️",
-    count: 1,
-    description: "Crafting the intimate human experience.",
-  },
-];
+import {
+  buildCareerCategoryCards,
+  fetchPublicCareerCategories,
+  fetchPublicJobOpenings,
+  normalizeCareerCategorySlug,
+  submitJobApplication,
+} from "@/services/jobOpenings";
 
 export default function Careers({ embedded = false }) {
   const router = useRouter();
   const categoriesRef = useRef(null);
+  const [categoryFilter, setCategoryFilter] = useState("");
   const [activeJob, setActiveJob] = useState(null);
   const [showApplyForm, setShowApplyForm] = useState(false);
   const [selectedJob, setSelectedJob] = useState(null);
   const [jobs, setJobs] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -61,6 +38,24 @@ export default function Careers({ embedded = false }) {
   const [applyError, setApplyError] = useState("");
   const [applySuccess, setApplySuccess] = useState("");
 
+  const categoryCards = useMemo(
+    () => buildCareerCategoryCards(categories, jobs),
+    [categories, jobs]
+  );
+
+  const visibleJobs = useMemo(() => {
+    if (!categoryFilter) return jobs;
+    return jobs.filter(
+      (job) => normalizeCareerCategorySlug(job.category?.slug) === categoryFilter
+    );
+  }, [jobs, categoryFilter]);
+
+  useEffect(() => {
+    if (embedded || typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    setCategoryFilter(params.get("category") || "");
+  }, [embedded]);
+
   useEffect(() => {
     let cancelled = false;
 
@@ -68,8 +63,14 @@ export default function Careers({ embedded = false }) {
       setLoading(true);
       setError("");
       try {
-        const data = await fetchPublicJobOpenings();
-        if (!cancelled) setJobs(data.items);
+        const [jobsData, cats] = await Promise.all([
+          fetchPublicJobOpenings({ page: 1, page_size: 100 }),
+          fetchPublicCareerCategories().catch(() => []),
+        ]);
+        if (!cancelled) {
+          setJobs(jobsData.items);
+          setCategories(cats);
+        }
       } catch (err) {
         if (!cancelled) {
           setError(getApiErrorMessage(err, "Unable to load current openings. Please try again later."));
@@ -103,7 +104,7 @@ export default function Careers({ embedded = false }) {
     cards?.forEach((card) => observer.observe(card));
 
     return () => observer.disconnect();
-  }, [embedded]);
+  }, [embedded, categoryCards]);
 
   const handleApplyClick = (job) => {
     setSelectedJob(job);
@@ -236,13 +237,13 @@ export default function Careers({ embedded = false }) {
               </p>
             </div>
             <div className="categories-grid">
-              {CAREER_CATEGORIES.map((cat, index) => (
+              {categoryCards.map((cat, index) => (
                 <button
-                  key={cat.id}
+                  key={cat.id || cat.slug}
                   type="button"
                   className="category-card"
                   style={{ "--delay": `${index * 0.12}s` }}
-                  onClick={() => router.push("/careers")}
+                  onClick={() => router.push(`/careers?category=${encodeURIComponent(cat.slug)}`)}
                 >
                   <span className="category-icon" aria-hidden>
                     {cat.icon}
@@ -251,7 +252,9 @@ export default function Careers({ embedded = false }) {
                   <p className="cat-desc">{cat.description}</p>
                   <div className="cat-footer">
                     <span className="open-roles">
-                      {cat.count} Open Role{cat.count === 1 ? "" : "s"}
+                      {loading
+                        ? "…"
+                        : `${cat.count} Open Role${cat.count === 1 ? "" : "s"}`}
                     </span>
                     <ArrowRight size={16} />
                   </div>
@@ -267,7 +270,11 @@ export default function Careers({ embedded = false }) {
           <div className="section-header">
             <h2 className="section-title">Current Openings</h2>
             <div className="filter-hint">
-              {loading ? "Loading openings…" : `Showing ${jobs.length} role${jobs.length === 1 ? "" : "s"} across all locations`}
+              {loading
+                ? "Loading openings…"
+                : categoryFilter
+                  ? `Showing ${visibleJobs.length} role${visibleJobs.length === 1 ? "" : "s"} in this category`
+                  : `Showing ${visibleJobs.length} role${visibleJobs.length === 1 ? "" : "s"} across all locations`}
             </div>
           </div>
 
@@ -279,12 +286,12 @@ export default function Careers({ embedded = false }) {
             <p className="py-12 text-center text-sm text-[#666]">Loading current openings…</p>
           ) : null}
 
-          {!loading && !error && jobs.length === 0 ? (
+          {!loading && !error && visibleJobs.length === 0 ? (
             <p className="py-12 text-center text-sm text-[#666]">No openings at the moment. Please check back soon.</p>
           ) : null}
 
           <div className="jobs-list">
-            {jobs.map((job) => (
+            {visibleJobs.map((job) => (
               <div key={job.id} className={`job-item ${activeJob === job.id ? "active" : ""}`}>
                 <div
                   className="job-header"

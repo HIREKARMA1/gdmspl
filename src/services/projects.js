@@ -94,7 +94,8 @@ export function normalizePublicProject(project) {
     location: project.location || "",
     scope: project.scope || "",
     details: project.full_brief || project.details || "",
-    gallery: galleryUrls.length ? galleryUrls : cover ? [cover] : [],
+    // Real gallery only — do not substitute cover (that made PROJECT GALLERY look like cover-only).
+    gallery: galleryUrls,
     source: "api",
   };
 }
@@ -143,6 +144,20 @@ export function projectToFormState(project) {
   };
 }
 
+/** Map form gallery → API shape. includeIds=true for PATCH sync (keep existing rows). */
+function mapGalleryPayload(form, { includeIds = false } = {}) {
+  return (form.gallery || [])
+    .filter((g) => g.image_url)
+    .map((g, i) => {
+      const item = {
+        image_url: String(g.image_url).trim(),
+        display_order: g.display_order ?? i,
+      };
+      if (includeIds && g.id) item.id = g.id;
+      return item;
+    });
+}
+
 export function formStateToCreatePayload(form) {
   return {
     slug: (form.slug || slugify(form.title)).trim(),
@@ -159,17 +174,15 @@ export function formStateToCreatePayload(form) {
     is_published: Boolean(form.is_published),
     display_order: Number(form.display_order) || 0,
     category_ids: form.category_ids,
-    gallery: (form.gallery || [])
-      .filter((g) => g.image_url)
-      .map((g, i) => ({
-        image_url: g.image_url,
-        display_order: g.display_order ?? i,
-      })),
+    gallery: mapGalleryPayload(form, { includeIds: false }),
   };
 }
 
 export function formStateToUpdatePayload(form) {
-  const { gallery, ...rest } = formStateToCreatePayload(form);
-  void gallery;
-  return rest;
+  return {
+    ...formStateToCreatePayload(form),
+    // Include ids so PATCH can update/keep existing rows; omitted ids are inserts;
+    // rows not listed are deleted by the backend sync.
+    gallery: mapGalleryPayload(form, { includeIds: true }),
+  };
 }

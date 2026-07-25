@@ -1,13 +1,110 @@
 import api from "@/lib/api";
 
+/** Client-approved career opening types (landing + admin). */
+export const ALLOWED_CAREER_CATEGORY_SLUGS = [
+  "architects",
+  "pmc-roles-project-management",
+  "administration",
+  "interior-designers",
+];
+
+/** Old/extra DB slugs → canonical slug used for counting. */
+export const CAREER_CATEGORY_SLUG_ALIASES = {
+  arch: "architects",
+};
+
+/** Display fallbacks when API category has no icon/description. */
+export const CAREER_CATEGORY_META = {
+  architects: {
+    icon: "🏛️",
+    description: "Shaping the skyline with visionary concepts.",
+  },
+  "pmc-roles-project-management": {
+    icon: "🏗️",
+    description: "Ensuring seamless project execution, coordination, and delivery.",
+  },
+  administration: {
+    icon: "💼",
+    description: "Managing studio operations, finance, and human resources.",
+  },
+  "interior-designers": {
+    icon: "🛋️",
+    description: "Crafting the intimate human experience.",
+  },
+};
+
+export function normalizeCareerCategorySlug(slug) {
+  if (!slug) return "";
+  return CAREER_CATEGORY_SLUG_ALIASES[slug] || slug;
+}
+
+export function isAllowedCareerCategory(cat) {
+  return ALLOWED_CAREER_CATEGORY_SLUGS.includes(cat?.slug);
+}
+
 export async function fetchCareerCategories() {
   const { data } = await api.get("/admin/career-categories");
-  return Array.isArray(data) ? data : data.items || [];
+  const items = Array.isArray(data) ? data : data.items || [];
+  return items.filter((c) => c.is_active !== false && isAllowedCareerCategory(c));
 }
 
 export async function fetchPublicCareerCategories() {
   const { data } = await api.get("/career-categories");
-  return Array.isArray(data) ? data : data.items || [];
+  const items = Array.isArray(data) ? data : data.items || [];
+  return items.filter((c) => c.is_active !== false && isAllowedCareerCategory(c));
+}
+
+/**
+ * Build landing-page category cards with live published opening counts.
+ * Prefer API categories; fall back to allowed meta if API is empty.
+ */
+export function buildCareerCategoryCards(categories = [], jobs = []) {
+  const countsBySlug = {};
+
+  for (const job of jobs) {
+    const slug = normalizeCareerCategorySlug(job.category?.slug);
+    if (!slug || !ALLOWED_CAREER_CATEGORY_SLUGS.includes(slug)) continue;
+    countsBySlug[slug] = (countsBySlug[slug] || 0) + 1;
+  }
+
+  const fromApi = (categories || [])
+    .filter(isAllowedCareerCategory)
+    .slice()
+    .sort((a, b) => (a.display_order ?? 0) - (b.display_order ?? 0))
+    .map((cat) => {
+      const meta = CAREER_CATEGORY_META[cat.slug] || {};
+      return {
+        id: cat.id,
+        slug: cat.slug,
+        name: cat.name,
+        icon:
+          cat.icon && /[\u{1F300}-\u{1FAFF}]/u.test(cat.icon)
+            ? cat.icon
+            : meta.icon || "💼",
+        description: cat.description || meta.description || "",
+        count: countsBySlug[cat.slug] || 0,
+      };
+    });
+
+  if (fromApi.length) return fromApi;
+
+  return ALLOWED_CAREER_CATEGORY_SLUGS.map((slug) => {
+    const meta = CAREER_CATEGORY_META[slug] || {};
+    const nameMap = {
+      architects: "Architects",
+      "pmc-roles-project-management": "PMC Roles (Project Management)",
+      administration: "Administration",
+      "interior-designers": "Interior Designers",
+    };
+    return {
+      id: slug,
+      slug,
+      name: nameMap[slug] || slug,
+      icon: meta.icon || "💼",
+      description: meta.description || "",
+      count: countsBySlug[slug] || 0,
+    };
+  });
 }
 
 export async function fetchAdminJobOpenings(params = {}) {
@@ -24,7 +121,7 @@ export async function fetchAdminJobOpenings(params = {}) {
 
 export async function fetchPublicJobOpenings(params = {}) {
   const { data } = await api.get("/job-openings", {
-    params: { page: 1, page_size: 50, ...params },
+    params: { page: 1, page_size: 100, ...params },
   });
   return {
     items: data.items || [],

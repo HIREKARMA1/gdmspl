@@ -115,7 +115,7 @@ export default function GdmSplatLanding() {
             className="absolute inset-0 h-full w-full object-cover"
           >
             <source
-              src="https://gdmspl.s3.us-east-1.amazonaws.com/Landing+page+new+vidoe.mp4"
+              src="https://gdmspl-ui.s3.eu-north-1.amazonaws.com/Landing+Page+Video+After+Effects+2+(Updated)(1)(1)(3).mp4"
               type="video/mp4"
             />
             Your browser does not support the video tag.

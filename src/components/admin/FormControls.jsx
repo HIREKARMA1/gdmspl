@@ -155,11 +155,13 @@ export function StringListField({ label, values, onChange, placeholder = "Enter 
   );
 }
 
-export function AdminModal({ open, title, onClose, children, wide }) {
+export function AdminModal({ open, title, onClose, children, wide, overlayClassName = "z-[2000]" }) {
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-[2000] flex items-start justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-sm">
+    <div
+      className={`fixed inset-0 flex items-start justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-sm ${overlayClassName}`}
+    >
       <div
         className={`my-8 w-full rounded-2xl border border-white/10 bg-[#17171a] shadow-2xl ${
           wide ? "max-w-3xl" : "max-w-xl"

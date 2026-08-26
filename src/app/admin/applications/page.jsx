@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ExternalLink, Eye, Mail } from "lucide-react";
+import { ExternalLink, Eye, Mail, Trash2 } from "lucide-react";
 import {
   AdminTable,
   ErrorState,
@@ -13,6 +13,7 @@ import { AdminModal } from "@/components/admin/FormControls";
 import { getApiErrorMessage } from "@/lib/apiErrors";
 import {
   APPLICATION_STATUSES,
+  deleteApplication,
   fetchAdminApplication,
   fetchAdminApplications,
   updateApplicationStatus,
@@ -42,6 +43,8 @@ export default function AdminApplicationsPage() {
   const [selected, setSelected] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
   const [detailError, setDetailError] = useState("");
 
   const loadInbox = useCallback(async () => {
@@ -86,7 +89,7 @@ export default function AdminApplicationsPage() {
   };
 
   const closeDetail = () => {
-    if (updatingStatus) return;
+    if (updatingStatus || deleting || deleteTarget) return;
     setSelected(null);
     setDetailError("");
   };
@@ -103,6 +106,43 @@ export default function AdminApplicationsPage() {
       setDetailError(getApiErrorMessage(err, "Failed to update status."));
     } finally {
       setUpdatingStatus(false);
+    }
+  };
+
+  const requestDelete = (row) => {
+    if (!row?.id || deleting) return;
+    setDeleteTarget(row);
+  };
+
+  const cancelDelete = () => {
+    if (deleting) return;
+    setDeleteTarget(null);
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget?.id) return;
+
+    const row = deleteTarget;
+    setDeleting(true);
+    setDetailError("");
+    setError("");
+    try {
+      await deleteApplication(row.id);
+      setDeleteTarget(null);
+      if (selected?.id === row.id) {
+        setSelected(null);
+      }
+      await loadInbox();
+    } catch (err) {
+      const message = getApiErrorMessage(err, "Failed to delete application.");
+      if (selected?.id === row.id) {
+        setDetailError(message);
+      } else {
+        setError(message);
+      }
+      setDeleteTarget(null);
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -155,15 +195,27 @@ export default function AdminApplicationsPage() {
     },
     {
       key: "actions",
-      label: "",
+      label: "Actions",
       render: (row) => (
-        <button
-          type="button"
-          onClick={() => openDetail(row)}
-          className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-2.5 py-1.5 text-xs text-white/70 transition hover:border-accent/40 hover:text-white"
-        >
-          <Eye size={14} /> View
-        </button>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => openDetail(row)}
+            className="rounded-lg border border-white/10 p-2 text-white/70 transition hover:border-accent/40 hover:text-white"
+            title="View"
+          >
+            <Eye size={14} />
+          </button>
+          <button
+            type="button"
+            onClick={() => requestDelete(row)}
+            disabled={deleting}
+            className="rounded-lg border border-white/10 p-2 text-white/70 transition hover:border-red-400/40 hover:text-red-300 disabled:opacity-50"
+            title="Delete"
+          >
+            <Trash2 size={14} />
+          </button>
+        </div>
       ),
     },
   ];
@@ -254,7 +306,7 @@ export default function AdminApplicationsPage() {
                   <button
                     key={status}
                     type="button"
-                    disabled={updatingStatus}
+                    disabled={updatingStatus || deleting}
                     onClick={() => changeStatus(status)}
                     className={`rounded-full px-3 py-1.5 text-xs font-semibold uppercase tracking-wide transition disabled:opacity-50 ${
                       selected.status === status
@@ -289,6 +341,14 @@ export default function AdminApplicationsPage() {
                   Portfolio <ExternalLink size={14} />
                 </a>
               ) : null}
+              <button
+                type="button"
+                disabled={deleting || updatingStatus}
+                onClick={() => requestDelete(selected)}
+                className="inline-flex items-center gap-2 rounded-xl border border-red-400/30 px-4 py-2 text-sm text-red-300 transition hover:border-red-400/50 hover:bg-red-500/10 disabled:opacity-50"
+              >
+                <Trash2 size={14} /> {deleting ? "Deleting…" : "Delete"}
+              </button>
             </div>
 
             <div>
@@ -305,6 +365,41 @@ export default function AdminApplicationsPage() {
             ) : null}
           </div>
         ) : null}
+      </AdminModal>
+
+      <AdminModal
+        open={Boolean(deleteTarget)}
+        title="Delete application"
+        onClose={cancelDelete}
+        overlayClassName="z-[2100]"
+      >
+        <div className="space-y-5">
+          <p className="text-sm leading-relaxed text-white/70">
+            Delete application from{" "}
+            <span className="font-semibold text-white">
+              “{deleteTarget?.full_name}”
+            </span>
+            ? This cannot be undone.
+          </p>
+          <div className="flex justify-end gap-3 border-t border-white/10 pt-4">
+            <button
+              type="button"
+              onClick={cancelDelete}
+              disabled={deleting}
+              className="rounded-xl border border-white/10 px-4 py-2.5 text-sm text-white/70 transition hover:bg-white/5 disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={confirmDelete}
+              disabled={deleting}
+              className="rounded-xl bg-red-500/90 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-500 disabled:opacity-60"
+            >
+              {deleting ? "Deleting…" : "Proceed"}
+            </button>
+          </div>
+        </div>
       </AdminModal>
     </div>
   );

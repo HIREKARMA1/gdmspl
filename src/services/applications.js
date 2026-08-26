@@ -27,3 +27,8 @@ export async function updateApplicationStatus(id, status) {
   const { data } = await api.patch(`/admin/job-applications/${id}`, { status });
   return data;
 }
+
+export async function deleteApplication(id) {
+  const { data } = await api.delete(`/admin/job-applications/${id}`);
+  return data;
+}
